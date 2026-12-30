@@ -1,0 +1,717 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Тренажёр вариантов</title>
+<meta name="description" content="Тренажёр шахматных дебютов: загрузи PGN и учи варианты тестом, а потом без подсказок.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Golos+Text:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/chessground@9.2.1/assets/chessground.base.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/chessground@9.2.1/assets/chessground.cburnett.css">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#1d0c14);--ink:light-dark(#260a16,#f8e9ee);--soft:light-dark(#6d4a57,#c9a5b2);--line:light-dark(#e4d3d9,#4b2936);--field:light-dark(#5e1431,#3a0b1e);--sq:light-dark(#f7edf0,#2f1520);--act:#ffc93c;--ok:light-dark(#14713f,#6fdc9d);--bad:light-dark(#c2182b,#ff8b93)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Golos Text",system-ui,sans-serif;overflow-x:clip}
+button,select,textarea,input{font:inherit;color:inherit}
+button,select{min-height:44px;border-radius:8px;border:1px solid var(--line);background:var(--bg);padding:8px 14px;cursor:pointer}
+button:hover{border-color:var(--soft)}
+:focus-visible{outline:3px solid var(--act);outline-offset:2px}
+.main{background:var(--act);border-color:var(--act);color:#260a16;font-weight:600}
+.link{border:0;background:none;padding:8px 4px;color:var(--soft);text-decoration:underline;text-underline-offset:3px}
+[hidden]{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+.app{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(320px,1fr);min-height:100%}
+.field{background:var(--field);color:#fff;padding:16px clamp(12px,2.5vw,36px) 20px;display:flex;flex-direction:column;gap:12px;align-items:center}
+.bar{width:100%;max-width:min(100%,calc(100vh - 130px));display:flex;gap:10px;align-items:center;justify-content:space-between}
+.bar h1{font-size:18px;line-height:1.2;margin:0;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.bar button{background:transparent;color:#fff;border-color:#ffffff66;flex:none}
+.hb{display:flex;gap:8px;flex:none}
+@media(max-width:420px){.bar button{padding:8px 10px;font-size:15px}}
+.bwrap{width:100%;max-width:min(100%,calc(100vh - 130px));aspect-ratio:1}
+#board{width:100%;height:100%}
+cg-board{background-color:#f4e2dc;background-image:conic-gradient(#ab4d62 25%,#f4e2dc 0 50%,#ab4d62 0 75%,#f4e2dc 0);background-size:25% 25%}
+cg-board square.last-move{background:#ffc93c80}
+cg-board square.selected{background:#ffc93cb0}
+cg-board square.move-dest{background:radial-gradient(#260a1677 20%,transparent 21%)}
+cg-board square.oc.move-dest{background:radial-gradient(transparent 0 78%,#260a1677 80%)}
+cg-board square.check{background:radial-gradient(#ff2a2a,#ff2a2a00 72%)}
+.cg-wrap coords{font-size:11px;font-weight:600;opacity:1}
+.cg-wrap coords.ranks{right:auto;left:3px;top:3px;width:12px;color:#5e1431}
+.cg-wrap coords.files{bottom:1px;left:0;width:100%;height:16px;color:#5e1431}.cg-wrap coords.files coord{text-align:right;padding-right:4px;text-transform:none}
+.turn{width:100%;max-width:min(100%,calc(100vh - 130px));font-size:15px;color:#ffdfe8;min-height:24px}
+@media(max-width:699px){.app{grid-template-columns:minmax(0,1fr);min-height:0}.field{padding:8px 8px 10px;gap:8px}.bar,.bwrap,.turn{max-width:min(100%,66vh)}}
+</style>
+<div class="app">
+<section class="field">
+  <div class="bar"><h1 id="name">Тренажёр вариантов</h1><span class="hb"><button id="login" hidden>Войти</button><button id="openFiles">Файлы PGN</button></span></div>
+  <div class="bwrap"><div id="board"></div></div>
+  <div class="turn" id="moves" aria-label="Ходы партии"></div>
+</section>
+<style>
+.panel{padding:20px clamp(16px,3vw,40px) 28px;display:flex;flex-direction:column;gap:18px}
+.tabs{display:grid;grid-template-columns:repeat(3,auto);gap:8px}.tabs button{padding:8px 6px}
+.tabs button[aria-pressed=true]{background:var(--field);border-color:var(--field);color:#fff}
+.steps{display:flex;gap:18px;font-size:15px;color:var(--soft);flex-wrap:wrap}
+.steps b{font-weight:500;border-bottom:3px solid transparent;padding-bottom:3px}
+.steps b.on{color:var(--ink);font-weight:600;border-color:var(--act)}
+.steps b.done{color:var(--ok)}
+#q{font-size:clamp(23px,2.6vw,32px);line-height:1.15;font-weight:600;margin:0;text-wrap:balance}
+#opts{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+#opts button{min-height:62px;font-size:21px;font-weight:600;background:var(--sq);display:flex;align-items:center;justify-content:center}
+#opts .right{background:var(--ok);border-color:var(--ok);color:var(--bg)}
+#opts .wrong{background:var(--bad);border-color:var(--bad);color:var(--bg)}
+#msg{margin:0;font-size:17px}#msg.bad{color:var(--bad);font-weight:600}#msg.ok{color:var(--ok);font-weight:600}
+#note{margin:0;padding:12px 14px;background:var(--sq);border-radius:8px;max-height:180px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere}
+.acts{display:flex;gap:6px 14px;flex-wrap:wrap;align-items:center}
+.track{height:10px;border-radius:5px;background:var(--sq);overflow:hidden}.track i{display:block;height:100%;background:var(--act)}
+#stat{margin:0 0 6px;color:var(--soft);font-size:15px}
+.prog{margin-top:auto}
+.set summary{cursor:pointer;padding:10px 0;font-weight:500}
+.set label{display:grid;grid-template-columns:1fr 1.2fr;gap:10px;align-items:center;padding:5px 0;font-size:15px}
+.set label.ck{grid-template-columns:24px 1fr;min-height:44px;cursor:pointer}.set input{width:20px;height:20px;accent-color:var(--field)}
+.set select{width:100%}
+#hello{background:var(--sq);border-radius:12px;padding:16px 18px}#hello h2{margin:0;font-size:22px;line-height:1.2}#hello ol{margin:10px 0;padding-left:22px}#hello li{margin:4px 0}#hello p{margin:0 0 12px;color:var(--soft);font-size:15px}
+#train{display:flex;flex-direction:column;gap:18px}
+#scope{display:flex;justify-content:space-between;gap:10px;align-items:center;font-size:15px;background:var(--sq);border-radius:8px;padding:4px 12px;overflow-wrap:anywhere}#scope button{flex:none}
+#dtabs{display:flex;gap:4px 18px;flex-wrap:wrap;margin-bottom:14px}#dtabs button{border:0;border-radius:0;background:none;padding:6px 0;font-size:17px;color:var(--soft);border-bottom:3px solid transparent;text-align:start}#dtabs button[aria-pressed=true]{color:var(--ink);font-weight:600;border-color:var(--act)}
+.dh h3{margin:0;font-size:28px;line-height:1.1;overflow-wrap:anywhere}.dh p{margin:6px 0 0;color:var(--soft);font-size:15px}.dh .stem{color:var(--ink);font-size:17px;font-weight:500;overflow-wrap:anywhere}
+.dh{margin-bottom:16px}
+.mv{margin:22px 0 8px;font-size:15px;font-weight:600;color:var(--soft)}
+.sec{background:var(--sq);border-radius:12px;margin-bottom:10px;overflow:hidden}.sec[open]{outline:2px solid var(--field)}
+.sec>summary{cursor:pointer;list-style:none;display:grid;grid-template-columns:88px minmax(0,1fr) auto;gap:16px;align-items:center;padding:10px 16px 10px 10px}
+.sec>summary::-webkit-details-marker,.grp>summary::-webkit-details-marker{display:none}
+.sec b{display:block;font-size:23px;line-height:1.15;font-weight:600;overflow-wrap:anywhere}.sec b.long{font-size:17px}.sec summary small{display:block;font-size:14px;color:var(--soft);margin-top:3px;line-height:1.35;overflow-wrap:anywhere}
+.mini{width:88px;height:88px;position:relative;border-radius:5px;overflow:hidden;background:conic-gradient(#ab4d62 25%,#f4e2dc 0 50%,#ab4d62 0 75%,#f4e2dc 0) 0 0/25% 25%}.mini piece{will-change:auto}
+.mini u{position:absolute;width:12.5%;height:12.5%;background:#ffc93cb0}
+.cnt{text-align:end;color:var(--soft);font-size:14px;white-space:nowrap}.cnt strong{display:block;color:var(--ink);font-size:19px;line-height:1.1;font-weight:600}.cnt.all strong{color:var(--ok)}
+.in{padding:4px 12px 12px}
+.grp{border-top:1px solid var(--line)}.grp>summary{cursor:pointer;list-style:none;display:flex;justify-content:space-between;gap:12px;align-items:center;min-height:48px;font-size:17px;font-weight:500;padding:6px 4px;overflow-wrap:anywhere}.grp>summary::after{content:"";flex:none;width:8px;height:8px;border:solid var(--soft);border-width:0 2px 2px 0;transform:rotate(45deg);order:3}.grp[open]>summary::after{transform:rotate(-135deg)}
+.grp>summary span:first-child{flex:1}
+.list-on #q{font-size:19px}
+@media(min-width:700px){.field{position:sticky;top:0;height:100vh;align-self:start}}
+@media(max-width:699px){.list-on .bwrap,.list-on .turn{display:none}.sec>summary{grid-template-columns:68px minmax(0,1fr) auto;gap:12px;padding-right:12px}.mini{width:68px;height:68px}.sec b{font-size:20px}}
+.ln{display:grid;grid-template-columns:14px minmax(0,1fr) auto;background:none;gap:10px;width:100%;border:0;border-radius:6px;text-align:start;padding:9px 8px;font-size:15px;line-height:1.35;align-items:center;overflow-wrap:anywhere}
+.ln:hover{background:var(--bg)}.ln small{color:var(--soft);font-size:14px;white-space:nowrap}.ln i{width:12px;height:12px;border-radius:50%;border:2px solid var(--soft)}.ln i.y{background:var(--ok);border-color:var(--ok)}.ln i.d{background:var(--act);border-color:var(--act)}
+.gact{display:flex;gap:8px;flex-wrap:wrap;padding:0 0 8px}.gact input{flex:1 1 180px;min-height:44px;border:1px solid var(--line);border-radius:8px;background:var(--bg);padding:8px 12px}
+.nav{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:12px}
+#full{line-height:2;max-height:260px;overflow:auto}#full button{min-height:32px;border:0;padding:3px 5px;border-radius:5px;background:none}#full button.on{background:var(--act);color:#260a16;font-weight:600}#full small{color:var(--soft);font-size:14px}
+</style>
+<section class="panel">
+  <div class="tabs"><button id="tLearn" aria-pressed="true">Учить новые</button><button id="tRev" aria-pressed="false">Повторять</button><button id="tList" aria-pressed="false">Варианты</button></div>
+  <div id="scope" hidden><span></span><button class="link" id="unscope">Учить всё</button></div>
+  <div id="hello" hidden><h2>Как это работает</h2><ol><li>Нажми «Файлы PGN» и добавь свой дебют из ChessBase или личесса.</li><li>Сначала тест: выбираешь ход из четырёх. Потом то же самое без подсказок.</li><li>Ошибся: увидишь правильный ход, и партия начнётся сначала.</li></ol><p id="helloAcc">Регистрация не нужна. Твои файлы и прогресс хранятся только в твоём браузере. Сейчас открыт пример.</p><button id="helloOk" class="main">Понятно</button></div>
+  <div id="list" hidden></div>
+  <div id="train">
+  <div class="steps" id="steps"><b id="s1">Тест с подсказками</b><b id="s2">Без подсказок</b></div>
+  <h2 id="q" aria-live="polite">Загружаю доску…</h2>
+  <div id="opts"></div>
+  <p id="msg" hidden></p>
+  <p id="note" hidden></p>
+  <div id="view" hidden><div id="full"></div><div class="nav"><button id="v0" aria-label="В начало">|&lt;</button><button id="v1" aria-label="Ход назад">&lt;</button><button id="v2" aria-label="Ход вперёд">&gt;</button><button id="v3" aria-label="В конец">&gt;|</button></div></div>
+  <div class="acts"><button id="next" class="main" hidden></button><button id="dunno" class="link">Не знаю, покажи ход</button><button id="again" class="link">С начала</button><button id="skip" class="link">Другой вариант</button></div>
+  </div>
+  <div class="prog"><p id="stat"></p><div class="track"><i id="fill" style="width:0"></i></div>
+  <details class="set"><summary>Настройки</summary>
+    <label>Дебют<select id="sdeck"></select></label>
+    <label>Я играю<select id="color"><option value="w">белыми</option><option value="b">чёрными</option></select></label>
+    <label>Глубина<select id="depth"><option value="0">до конца варианта</option><option value="6">6 моих ходов</option><option value="8">8 моих ходов</option><option value="10">10 моих ходов</option><option value="12">12 моих ходов</option><option value="15">15 моих ходов</option><option value="20">20 моих ходов</option></select></label>
+    <label>Порядок<select id="order"><option value="seq">по порядку, дебюты по очереди</option><option value="rnd">случайный</option></select></label>
+    <label class="ck"><input type="checkbox" id="mainOnly">За меня только главный ход, без моих побочных вариантов</label>
+    <label class="ck"><input type="checkbox" id="fast">Проигрывать самому начало, которое я уже выучил</label>
+    <button id="reset" class="link">Сбросить прогресс этого дебюта</button>
+  </details></div>
+</section>
+</div>
+<style>
+dialog{border:0;border-radius:14px;padding:0;width:min(620px,calc(100vw - 24px));max-height:calc(100% - 24px);background:var(--bg);color:var(--ink)}
+dialog::backdrop{background:#260a16b0}
+.dl{padding:20px clamp(16px,4vw,28px) 24px;display:grid;gap:16px}
+.dl h2{margin:0;font-size:26px;line-height:1.1}.dl header{display:flex;justify-content:space-between;align-items:center;gap:12px}
+#drop{display:grid;place-items:center;text-align:center;gap:4px;padding:26px 16px;border:2px dashed var(--soft);border-radius:12px;background:var(--sq);cursor:pointer}
+#drop.over{border-color:var(--act)}#drop strong{font-size:19px}#drop:focus-within{outline:3px solid var(--act)}
+#file{position:absolute;opacity:0;width:1px;height:1px}
+.deck{display:flex;gap:8px;align-items:center;border-top:1px solid var(--line);padding:6px 0}
+.deck label{flex:1;display:flex;gap:12px;align-items:center;min-height:44px;font-weight:500;overflow-wrap:anywhere;cursor:pointer}.deck input{width:22px;height:22px;flex:none;accent-color:var(--field)}
+#pgn{width:100%;min-height:96px;border:1px solid var(--line);border-radius:8px;background:var(--bg);padding:10px;resize:vertical}
+.dl p,.dl li{margin:0;font-size:15px}.dl ol{margin:8px 0;padding-left:22px}.dl summary{cursor:pointer;min-height:44px;padding:10px 0;font-weight:500}
+#err{color:var(--bad);font-weight:600}
+</style>
+<dialog id="dlg" aria-labelledby="dh"><div class="dl">
+  <header><h2 id="dh">Файлы PGN</h2><button id="close">Закрыть</button></header>
+  <label id="drop"><input type="file" id="file" multiple><strong id="dropT">Добавить файлы PGN</strong><span>файлы, добавленные вместе, станут одним дебютом</span></label>
+  <p id="err" role="alert" hidden></p>
+  <div><p>Отметь дебюты, которые учишь сейчас:</p><div id="decks"></div><button id="merge" hidden></button></div>
+  <details><summary>Вставить PGN текстом</summary><textarea id="pgn" aria-label="Текст PGN" placeholder="1. e4 e5 2. Nf3 Nc6 (2... d6 3. d4) 3. Bc4"></textarea><button id="paste" class="main">Добавить</button></details>
+  <details><summary>Как получить PGN из ChessBase</summary><ol><li>Создай в ChessBase новую базу и выбери тип файла PGN.</li><li>Открой свою базу, выдели партии (Ctrl+A) и скопируй их (Ctrl+C).</li><li>Открой новую базу, вставь (Ctrl+V) и загрузи этот .pgn сюда.</li></ol><p>Для одной партии: открой её, нажми Ctrl+C и вставь текст выше. Файлы .cbh и .cbv напрямую не читаются.</p></details>
+  <details><summary>Как получить PGN с личесса</summary><ol><li>Открой свою студию на lichess.org.</li><li>Нажми значок «Поделиться и экспортировать» под доской.</li><li>Скачай PGN всей студии и добавь файл сюда. Названия глав сохранятся.</li></ol></details>
+  <p id="sync"></p>
+  <div class="acts" id="acc" hidden><button id="login2" class="main">Войти через Google</button><button id="logout" class="link" hidden>Выйти</button></div>
+  <div class="acts"><button id="save">Скачать копию</button><button id="load">Загрузить копию</button><input type="file" id="copy" accept=".json" hidden aria-label="Файл копии"></div>
+  <p>Доска и фигуры: <a href="https://github.com/lichess-org/chessground">chessground</a> от lichess.org. Код сайта открыт по лицензии GPL-3.0.</p>
+</div></dialog>
+
+<script src="config.js"></script>
+<script type="module">
+const $=i=>document.getElementById(i);
+const DAY=864e5, today=()=>{const d=new Date();return Math.round(Date.UTC(d.getFullYear(),d.getMonth(),d.getDate())/DAY)};
+const STEP=[1,3,7,14,30,60,120];
+const START='rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
+const SAMPLE=`[Event "Итальянская партия"]
+
+1. e4 e5 2. Nf3 Nc6 3. Bc4 Nf6 (3... Bc5 4. c3 {Готовим d4 и захват центра.} Nf6 5. d3 d6 6. O-O O-O 7. Re1 a6 8. Bb3 {Слон уходит от размена ходом Na5.}) (3... Nd4 {Ловушка: на 4.Nxe5 последует 4...Qg5.} 4. Nxd4 {Просто меняемся и не берём пешку e5.} exd4 5. O-O) (3... h6 4. O-O Nf6 5. d4 exd4 6. e5) 4. Ng5 {Двойной удар по f7.} d5 5. exd5 Na5 (5... Nxd5 6. Nxf7 {Атака «жареная печень».} Kxf7 7. Qf3+ {Шах и нападение на коня d5.} Ke6 8. Nc3) (5... Nd4 6. c3 b5 7. Bf1 {Парадоксально, но сильнее всего.}) 6. Bb5+ c6 7. dxc6 bxc6 8. Bd3 *
+
+[Event "Русская партия и Филидор"]
+
+1. e4 e5 2. Nf3 Nf6 (2... d6 3. d4 exd4 4. Nxd4 Nf6 5. Nc3) 3. Nxe5 d6 4. Nf3 {Не 4.Nxf7: сначала отходим.} Nxe4 5. d4 d5 6. Bd3 *`;
+
+/* ---------- разбор PGN: одно дерево на стартовую позицию ---------- */
+const mk=(s,p,g)=>({s,p,c:[],m:'',g,d:p?p.d+1:0,k:false});
+async function parse(text,onp){
+  const roots=new Map(),games=[];let study='';
+  const re=/\{[^}]*(?:\}|$)|;[^\n]*|\[\s*([A-Za-z0-9_]+)\s+"((?:[^"\\]|\\.)*)"\s*\]|\(|\)|\$\d+|(?:1-0|0-1|1\/2-1\/2|\*)(?=[\s)]|$)|\d+\s*\.+|--|Z0|[^\s(){};$\[]+|\[/g;
+  let m,tags={},inMoves=false,cur=null,stack=[],pend='',gi=-1,n=0,t0=performance.now();
+  const begin=()=>{const f=tags.FEN&&tags.FEN.split(/\s+/).length>=4?tags.FEN:START;
+    if(!roots.has(f)){const r=mk('',null,0);r.fen=f;r.w=f.split(/\s+/)[1]!=='b';roots.set(f,r)}
+    const pl=[tags.White,tags.Black].filter(x=>x&&!/^\?*$/.test(x)).join(' – ');
+    if(tags.StudyName)study=tags.StudyName;
+    games.push(tags.ChapterName||pl||(/^\?*$/.test(tags.Event||'')?'':tags.Event)||'');
+    gi=games.length-1;cur=roots.get(f);stack=[];inMoves=true;pend=''};
+  while((m=re.exec(text))){
+    if(!(++n&4095)&&performance.now()-t0>40){onp(re.lastIndex/text.length);await new Promise(r=>setTimeout(r));t0=performance.now()}
+    const t=m[0],c=t[0];
+    if(m[1]){if(inMoves){tags={};inMoves=false}tags[m[1]]=m[2].replace(/\\(.)/g,'$1');continue}
+    if(c==='{'){const x=t.slice(1,-1).replace(/\[%[^\]]*\]/g,'').replace(/\s+/g,' ').trim();
+      if(x&&inMoves&&cur){if(cur.s&&!stack.fresh){if(!cur.m.includes(x))cur.m+=(cur.m?' ':'')+x}else pend=x}continue}
+    if(c===';'||c==='$'||c==='[')continue;
+    if(/^(1-0|0-1|1\/2-1\/2|\*)$/.test(t)){if(!stack.length){inMoves=false;tags={}}continue}
+    if(c==='('){if(cur===null){stack.push(null);continue}stack.push(cur);cur=cur.p||cur;stack.fresh=true;continue}
+    if(c===')'){if(stack.length)cur=stack.pop();stack.fresh=false;continue}
+    if(/^\d+\s*\.+$/.test(t))continue;
+    if(!inMoves)begin();
+    if(cur===null)continue;
+    if(t==='--'||t==='Z0'){stack.length?cur={p:null,s:'',c:[],m:'',dead:1}:cur=null;continue}
+    if(cur.dead)continue;
+    let s=t.replace(/^\d+\.+/,'').replace(/[+#!?]+.*$/,'').replace(/0-0-0/,'O-O-O').replace(/0-0/,'O-O');
+    if(!/^(O-O(-O)?|[KQRBN]?[a-h]?[1-8]?x?[a-h][1-8](=?[QRBN])?)$/.test(s))continue;
+    let ch=null;for(const x of cur.c)if(x.s===s){ch=x;break}
+    if(!ch){ch=mk(s,cur,gi);cur.c.push(ch)}
+    if(pend){if(!ch.m.includes(pend))ch.m=pend+(ch.m?' '+ch.m:'');pend=''}
+    if(/[+#]/.test(t))ch.x='+';
+    cur=ch;stack.fresh=false;
+  }
+  return{roots:[...roots.values()].filter(r=>r.c.length),games,study};
+}
+const rootOf=n=>{while(n.p)n=n.p;return n};
+/* чей ход сделан в узле: true = белые */
+const byWhite=(n,w)=>(n.d%2===1)===w;
+function guess(tree){let w=0,b=0;for(const r of tree.roots){const st=[r];while(st.length){const n=st.pop();if(n.c.length>1)((n.d%2===0)===r.w)?w+=n.c.length-1:b+=n.c.length-1;for(const x of n.c)st.push(x)}}return w<=b?'w':'b'}
+function lines(tree,o){
+  const out=[],me=o.color==='w',sans=new Set();
+  for(const r of tree.roots){
+    let a=me?7:11,b=13;const f=r.fen===START?'':r.fen;
+    const hx=(h,s,k)=>{for(let i=0;i<s.length;i++)h=Math.imul(h^s.charCodeAt(i),k);return Math.imul(h^(h>>>13)^32,k)};
+    const st=[[r,hx(a,f,2654435761),hx(b,f,1597334677),0]];
+    while(st.length){
+      const[n,h1,h2,my]=st.pop();let kids=n.c;
+      const mine=n.p&&byWhite(n,r.w)===me;
+      if(mine){sans.add(n.s);
+        if((o.depth&&my>=o.depth)||!kids.some(k=>k.c.length)){out.push({n,key:(h1>>>0).toString(36)+'_'+(h2>>>0).toString(36)});continue}
+      }
+      const toMe=((n.d%2===0)===r.w)===me;
+      if(toMe&&o.mainOnly)kids=kids.slice(0,1);
+      for(let i=kids.length-1;i>=0;i--){const k=kids[i];st.push([k,hx(h1,k.s,2654435761),hx(h2,k.s,1597334677),my+(toMe?1:0)])}
+    }
+  }
+  return{list:out,sans};
+}
+/* ---------- названия в стиле «1.d4Nf6 2.Bg5Ne4 3.Bf4c5 ...8...Nc6» ---------- */
+const FULL=16;
+const short=(n,fin)=>{let s=n.s.replace(/=/,'');if(/^[a-h]x/.test(s))s=fin?s.replace('x',''):s[0]+s[2];else s=s.replace('x','');return s+(n.x||'')};
+const numOf=n=>{const f=rootOf(n).fen.split(' '),b=f[1]==='b'?1:0;return[(+f[5]||1)+Math.floor((n.d-1+b)/2),(n.d+b)%2===1]};
+const live=n=>n.c.filter(k=>k.q);
+function title(n,from){ /* from: узел группы, тогда только хвост после него */
+  const p=[];let k=n;while(k.p){p.push(k);k=k.p}p.reverse();
+  let stem=0;
+  if(!from){let last=-9;p.forEach((x,i)=>{if(i<FULL&&live(x.p).length>1&&(stem===0||i-last<=2)){stem=i+1;last=i}});if(!stem)stem=Math.min(p.length,FULL)}
+  let s='';p.forEach((x,i)=>{const[no,w]=numOf(x);
+    if(i<stem){if(w)s+=(s?' ':'')+no+'.'+short(x);else s+=(i===0?no+'...':'')+short(x);return}
+    if(from&&x.d<=from.d)return;const sib=live(x.p);if(sib.length>1&&sib[0]!==x)s+=(s?' ':'')+'...'+no+(w?'.':'...')+short(x,true)});
+  return s||'главная линия';
+}
+/* полная запись от узла a (не включая) до n */
+const seg=(n,a)=>{const p=[];while(n&&n!==a&&n.p){p.push(n);n=n.p}let s='';p.reverse().forEach((x,i)=>{const[no,w]=numOf(x);s+=(w?(s?' ':'')+no+'.':i===0?no+'...':'')+short(x,i===0&&!w)});return s};
+const one=n=>{const[no,w]=numOf(n);return no+(w?'.':'...')+short(n,true)};
+const lca=ls=>{let a=ls[0].n;for(const l of ls){let b=l.n;while(a!==b){if(a.d>=b.d&&a.p)a=a.p;else if(b.p)b=b.p;else return a}}return a};
+/* разделы: всё, что вышло из одной развилки, лежит вместе */
+function sections(R,L){
+  R.sec=[];if(!L.length){R.stem=null;return}
+  const m=new Map(),names=R.d.names||{};R.stem=lca(L);
+  if(R.G[0].node){for(const g of R.G){let dev=null;for(const x of pathOf(g.node)){const sb=live(x.p);if(sb.length>1&&sb[0]!==x){dev=x;break}}
+      const n=dev||g.node;if(!m.has(n))m.set(n,{n,main:!dev,gs:[]});m.get(n).gs.push(g);g.sub=names[g.id]||(g.node===n?one(n):title(g.node,n)==='главная линия'?one(g.node):title(g.node,n))}
+    for(const s of m.values()){s.t=s.n.p?one(s.n):'Все варианты';s.s=s.n.p?seg(s.n,R.stem):'';if(s.n.p===R.stem)s.s='';if(s.gs.length===1&&names[s.gs[0].id])s.t=names[s.gs[0].id];R.sec.push(s)}
+    R.sec.sort((a,b)=>b.main-a.main||a.n.d-b.n.d)
+  }else{ /* названия глав автора: общее начало убираем, делим по первому отличию */
+    const T=R.G.map(g=>g.t);let c=T[0]||'';for(const t of T){let k=0;while(k<c.length&&c[k]===t[k])k++;c=c.slice(0,k)}c=/^1\./.test(c)?c.slice(0,c.lastIndexOf(' ')+1):'';
+    for(const g of R.G){const rest=g.t.slice(c.length),k=/^\d+\./.test(rest)?rest.split(/ |\.\.\./)[0]||rest:rest;if(!m.has(k))m.set(k,{gs:[],t:k,s:''});m.get(k).gs.push(g);g.sub=names[g.id]||rest.slice(k.length).trim()||k}
+    for(const s of m.values()){s.n=lca(s.gs.flatMap(g=>g.ls));R.sec.push(s)}
+  }
+  for(const s of R.sec)s.ls=s.gs.length===1?s.gs[0].ls:s.gs.flatMap(g=>g.ls);
+}
+function group(R){
+  const L=R.L;for(const r of R.tree.roots){const st=[r];while(st.length){const n=st.pop();n.q=0;n.a=-1;for(const x of n.c)st.push(x)}}
+  L.forEach((l,i)=>{let n=l.n;while(n){if(!n.q)n.a=i;n.q++;n=n.p}});
+  const names=R.d.names||{},G=[];
+  if(new Set(R.tree.games).size>1&&R.tree.games.every(Boolean)){const m=new Map();for(const l of L){const t=R.tree.games[l.n.g];if(!m.has(t))m.set(t,[]);m.get(t).push(l)}for(const[t,ls]of m)G.push({id:'g:'+t,t,ls,node:null})}
+  else{let set=R.tree.roots.filter(r=>r.q);const lim=Math.max(6,L.length/40);
+    for(let go=true;go&&set.length<60;){go=false;const nx=[];for(const n of set){let k=n;while(live(k).length===1)k=live(k)[0];const ks=live(k);if(n.q>lim&&ks.length>1){nx.push(...ks);go=true}else nx.push(n)}set=nx}
+    for(const n of set)G.push({id:'n:'+pathOf(n).map(x=>x.s).join(' '),t:n.p?title(n):'Все варианты',ls:L.slice(n.a,n.a+n.q),node:n})}
+  for(const g of G){if(names[g.id])g.t=names[g.id];for(const l of g.ls)l.g=g}
+  R.G=G;sections(R,L);
+}
+const pathOf=n=>{const a=[];while(n.p){a.push(n);n=n.p}return a.reverse()};
+
+/* ---------- хранение: этот браузер + аккаунт ---------- */
+const mem={decks:new Map(),prog:new Map()};
+let idb=null;
+const openDb=()=>new Promise(r=>{try{const q=indexedDB.open('variant-trainer',1);q.onupgradeneeded=()=>{q.result.createObjectStore('decks',{keyPath:'id'});q.result.createObjectStore('prog')};q.onsuccess=()=>r(q.result);q.onerror=()=>r(null)}catch{r(null)}});
+const tx=(s,mode,f)=>new Promise(r=>{if(!idb)return r(null);try{const t=idb.transaction(s,mode),q=f(t.objectStore(s));t.oncomplete=()=>r(q?.result);t.onerror=t.onabort=()=>r(null)}catch{r(null)}});
+const ls={get(k,d){try{return JSON.parse(localStorage.getItem('vt-'+k))??d}catch{return d}},set(k,v){try{localStorage.setItem('vt-'+k,JSON.stringify(v))}catch{}}};
+const cloud={db:null,assets:null,base:null};
+const saveDeck=d=>{mem.decks.set(d.id,d);return tx('decks','readwrite',s=>s.put(d))};
+const bucket=k=>k.charCodeAt(k.length-1)%16;
+/* запись прогресса: ключ -> [уровень, день повторения, ошибки, время] */
+const merge=(a,b)=>{for(const k in b)if(!a[k]||a[k][3]<b[k][3])a[k]=b[k];return a};
+let dirty=new Set(),flushT=0,flushing=false;
+function saveProg(R,k){tx('prog','readwrite',s=>s.put(R.P,R.d.id));dirty.add(R.d.id+'|'+bucket(k));clearTimeout(flushT);flushT=setTimeout(flush,1500)}
+async function flush(){
+  if(!cloud.base||flushing||!dirty.size)return;flushing=true;
+  for(const x of[...dirty]){const[id,b]=x.split('|');dirty.delete(x);
+    try{const src=RT.get(id)?.P||await tx('prog','readonly',s=>s.get(id))||{},part={};for(const k in src)if(bucket(k)==b)part[k]=src[k];
+      const ref=cloud.db.doc(`${cloud.base}/lists/prog/${id}-${b}`),old=await ref.get();
+      await ref.set({v:JSON.stringify(old.exists?merge(part,JSON.parse(old.data().v)):part)});
+    }catch(e){dirty.add(x);console.warn('sync',e);break}}
+  flushing=false;
+}
+let ap=null,apT=0;
+const allProg=()=>{if(!ap||Date.now()-apT>5000){apT=Date.now();ap=cloud.db.collection(cloud.base+'/lists/prog').get().then(r=>r.docs)}return ap.catch(()=>{ap=null;return[]})};
+async function pullProg(id){
+  if(!cloud.base)return;let ch=false;
+  const all=(await allProg()).filter(s=>s.id.slice(0,s.id.lastIndexOf('-'))===id);
+  const R=RT.get(id);if(!R)return;const P=R.P,was=JSON.stringify(P);
+  const seen={};for(const s of all)if(s?.exists)Object.assign(seen,JSON.parse(s.data().v));
+  merge(P,seen);for(const k in P)if(!seen[k]||seen[k][3]<P[k][3])dirty.add(id+'|'+bucket(k));
+  ch=was!==JSON.stringify(P);if(dirty.size)flush();
+  if(ch){tx('prog','readwrite',s=>s.put(P,id));markKnown(R);stats();if(mode==='list')drawList()}
+}
+/* ---------- объединение файлов в один дебют ---------- */
+const gone=new Set();
+const superseded=id=>gone.has(id)||[...mem.decks.values()].some(d=>d.src?.includes(id));
+const glue=a=>a.map(t=>'[Source "file"]\n'+t.trim()).join('\n\n');
+async function textOf(d){if(d.text!=null)return true;try{d.text=await cloud.assets.read(d.asset);saveDeck(d);return true}catch{return false}}
+const OPEN=[['e4 d5 d4 dxe4 Nc3','Гамбит Блэкмара — Димера'],['d4 d5 e4','Гамбит Блэкмара — Димера'],['e4 d5','Скандинавская защита'],['e4 c5','Сицилианская защита'],['e4 c5 c3','Сицилианская, вариант Алапина'],['e4 c5 d4 cxd4 c3','Гамбит Морра'],['e4 e6','Французская защита'],['e4 c6','Защита Каро — Канн'],['e4 d6','Защита Пирца'],['e4 g6','Современная защита'],['e4 Nf6','Защита Алехина'],['e4 e5 f4','Королевский гамбит'],['e4 e5 Nc3','Венская партия'],['e4 e5 Nf3 Nf6','Русская партия'],['e4 e5 Nf3 d6','Защита Филидора'],['e4 e5 Nf3 Nc6 Bc4','Итальянская партия'],['e4 e5 Nf3 Nc6 Bb5','Испанская партия'],['e4 e5 Nf3 Nc6 d4','Шотландская партия'],['d4 Nf6 Bg5','Атака Трамповского'],['d4 d5 c4 e6','Отказанный ферзевый гамбит'],['d4 d5 c4 c6','Славянская защита'],['d4 d5 c4 dxc4','Принятый ферзевый гамбит'],['d4 d5 c4 e5','Контргамбит Альбина'],['d4 d5 Bf4','Лондонская система'],['d4 Nf6 Bf4','Лондонская система'],['d4 Nf6 c4 e6 Nc3 c5 d5','Модерн Бенони'],['d4 Nf6 c4 c5','Бенони'],['d4 Nf6 c4 c5 d5 b5','Волжский гамбит'],['d4 Nf6 c4 e5','Будапештский гамбит'],['d4 Nf6 c4 e6 Nc3 Bb4','Защита Нимцовича'],['d4 Nf6 c4 e6 Nf3 b6','Новоиндийская защита'],['d4 Nf6 c4 g6','Староиндийская защита'],['d4 Nf6 c4 g6 Nc3 d5','Защита Грюнфельда'],['d4 f5','Голландская защита'],['c4','Английское начало'],['f4','Дебют Берда'],['b3','Дебют Ларсена'],['Nf3','Дебют Рети']];
+/* имя: студия, иначе имя файла со словами, иначе дебют по общему началу */
+function nameFor(R,n){if(R.tree.study)return R.tree.study;if(/\p{L}/u.test(n||''))return n;
+  const s=R.stem?pathOf(R.stem).map(x=>x.s).join(' ')+' ':'';let b=null;for(const o of OPEN)if(s.startsWith(o[0]+' ')&&(!b||o[0].length>b[0].length))b=o;return b?b[1]:'Мой дебют'}
+async function mergeDecks(ds,id){
+  id=id||'m'+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+  for(const d of ds)if(!await textOf(d)){fail('Не получилось скачать «'+d.name+'», поэтому объединить пока нельзя.');return false}
+  const P={},names={};for(const d of ds){Object.assign(names,d.names);merge(P,RT.get(d.id)?.P||await tx('prog','readonly',s=>s.get(d.id))||{})}
+  const n=ds.find(d=>/\p{L}/u.test(d.name)&&ds.every(x=>x===d||x.name===d.name||!/\p{L}/u.test(x.name)));
+  const d={id,name:n?.name||'',text:glue(ds.map(x=>x.text)),names,at:Math.max(...ds.map(x=>x.at)),synced:false,src:[...new Set(ds.flatMap(x=>[x.id,...(x.src||[])]))]};
+  mem.decks.set(id,d);mem.prog.set(id,P);await tx('prog','readwrite',s=>s.put(P,id));
+  if(!await openDeck(id)){mem.decks.delete(id);return false}
+  d.name=nameFor(RT.get(id),d.name);await saveDeck(d);
+  for(const x of ds)await forget(x.id);
+  if(RT.size>1)RT.delete('sample');keepActive();ldeck=id;push(d).then(()=>sweep(d));return true;
+}
+async function forget(id){mem.decks.delete(id);RT.delete(id);await tx('decks','readwrite',s=>s.delete(id));await tx('prog','readwrite',s=>s.delete(id))}
+/* в облаке убираем исходные файлы, только когда общий уже сохранён */
+async function sweep(d){
+  if(!cloud.base||!d.synced||!d.src?.length||d.swept)return;
+  try{const[ps,ds]=await Promise.all([cloud.db.collection(cloud.base+'/lists/prog').get(),cloud.db.collection(cloud.base).get()]);
+    const R=RT.get(d.id),old=ps.docs.filter(s=>d.src.includes(s.id.slice(0,s.id.lastIndexOf('-'))));
+    if(old.length){const P=R?.P||await tx('prog','readonly',s=>s.get(d.id))||{};for(const s of old)merge(P,JSON.parse(s.data().v));await tx('prog','readwrite',s=>s.put(P,d.id));
+      for(let b=0;b<16;b++){const part={};for(const k in P)if(bucket(k)===b)part[k]=P[k];if(Object.keys(part).length){const ref=cloud.db.doc(`${cloud.base}/lists/prog/${d.id}-${b}`),was=await ref.get();await ref.set({v:JSON.stringify(was.exists?merge(part,JSON.parse(was.data().v)):part)})}}
+      for(const s of old)await cloud.db.doc(cloud.base+'/lists/prog/'+s.id).delete();
+      if(R){markKnown(R);stats();if(mode==='list')drawList()}}
+    for(const s of ds.docs)if(d.src.includes(s.id)){const a=s.data().asset;await cloud.db.doc(cloud.base+'/'+s.id).delete();if(a)cloud.assets?.delete(a).catch(()=>{})}
+    d.swept=true;saveDeck(d)}catch(e){console.warn('sweep',e)}
+}
+/* файлы «(1)», «(2)»… одной загрузки собираем сами */
+async function autoMerge(){
+  const c=[...mem.decks.values()].filter(d=>d.id!=='sample'&&!d.src&&/^\s*\(?\d+\)?\s*$/.test(d.name)&&!superseded(d.id)).sort((a,b)=>a.at-b.at);
+  for(let i=0;i<c.length;){let j=i+1;while(j<c.length&&c[j].at-c[j-1].at<1e4)j++;const g=c.slice(i,j);i=j;
+    if(g.length>1&&await mergeDecks(g,'m'+g[0].id)){scope=null;mode='list';refresh()}}
+}
+async function dropGone(){let ch=false;for(const id of[...mem.decks.keys()])if(gone.has(id)){const on=RT.has(id),by=[...mem.decks.values()].find(d=>d.src?.includes(id));if(!by||!await openDeck(by.id))continue;await forget(id);ch=ch||on}
+  if(ch){scope=null;keepActive();refresh()}}
+let connecting=false,lastSync=0;
+async function connect(){
+  const c=window.claude;if(!c?.use||connecting)return;connecting=true;lastSync=Date.now();
+  try{
+    const[db,assets,user]=await Promise.all([c.use('db'),c.use('assets'),c.use('user')]);
+    const id=user&&await user.id();if(!db||!id){connecting=false;return}
+    cloud.db=db;cloud.assets=assets;
+    const base='data/users/'+id,snap=await db.collection(base).get(),there=new Set();
+    cloud.base=base;
+    for(const s of snap.docs)for(const x of s.data().src||[])gone.add(x);
+    for(const s of snap.docs){const v=s.data();there.add(s.id);if(superseded(s.id))continue;const d=mem.decks.get(s.id);if(!d)mem.decks.set(s.id,{id:s.id,name:v.name,asset:v.asset,at:v.at,names:v.names,src:v.src,synced:true,text:null});else{if(v.name&&v.name!==d.name){d.name=v.name;saveDeck(d)}if(v.names&&JSON.stringify(v.names)!==JSON.stringify(d.names||{})){d.names=v.names;saveDeck(d);if(RT.has(d.id))group(RT.get(d.id))}}}
+    await dropGone();
+    for(const d of[...mem.decks.values()]){if(d.id==='sample'||there.has(d.id))continue;
+      if(superseded(d.id))continue;if(d.synced){if(!snap.metadata?.fromCache&&!RT.has(d.id)){mem.decks.delete(d.id);tx('decks','readwrite',s=>s.delete(d.id))}}else await push(d)}
+    await autoMerge();for(const d of mem.decks.values())if(d.src)await sweep(d);
+    /* новое устройство: сразу открываем дебюты из аккаунта вместо примера */
+    if(RT.size===1&&RT.has('sample')){const own=[...mem.decks.values()].filter(d=>d.id!=='sample').sort((a,b)=>b.at-a.at).slice(0,12);let ok=0;for(const d of own)if(await openDeck(d.id))ok++;if(ok){RT.delete('sample');keepActive();scope=null;refresh()}}
+    drawDecks();if(mode==='list')drawList();for(const id of RT.keys())pullProg(id);
+  }catch(e){console.warn('cloud',e)}
+  connecting=false;
+}
+async function push(d){
+  if(!cloud.base||!cloud.assets||d.synced||!d.text)return;
+  try{const a=await cloud.assets.upload(new Blob([d.text],{type:'text/plain'}));
+    await cloud.db.doc(cloud.base+'/'+d.id).set({name:d.name,asset:a.id,at:d.at,names:d.names||{},...(d.src?{src:d.src}:{})});
+    d.asset=a.id;d.synced=true;await saveDeck(d)}catch(e){console.warn('upload',e)}
+  drawDecks();
+}
+
+/* ---------- вход через Google и облако Firebase (настройки в config.js) ---------- */
+const hasFb=typeof firebaseConfig!=='undefined'&&!!firebaseConfig;
+let me=null,F=null;
+const FBV='https://www.gstatic.com/firebasejs/13.5.0/firebase-';
+async function startAuth(){
+  if(!hasFb)return;
+  $('login').hidden=$('acc').hidden=false;$('helloAcc').textContent='Войди через Google, и прогресс будет общим на телефоне и компьютере. Можно и без входа, тогда всё хранится только в этом браузере. Сейчас открыт пример.';drawDecks();
+  try{
+    const[a,b,c]=await Promise.all([import(FBV+'app.js'),import(FBV+'auth.js'),import(FBV+'firestore.js')]);
+    const app=a.initializeApp(firebaseConfig),auth=b.getAuth(app),fs=c.getFirestore(app);F={auth,b};
+    const wrap=s=>({id:s.id,exists:s.exists(),data:()=>s.data()});
+    const db={doc:p=>{const r=c.doc(fs,p);return{get:async()=>wrap(await c.getDoc(r)),set:v=>c.setDoc(r,v),update:v=>c.updateDoc(r,v),delete:()=>c.deleteDoc(r)}},
+      collection:p=>({get:async()=>{const r=await c.getDocs(c.collection(fs,p));return{docs:r.docs.map(wrap),metadata:{fromCache:r.metadata.fromCache}}}})};
+    /* текст PGN лежит кусками: документ Firestore не больше 1 МБ */
+    const files=uid=>{const at=(id,i)=>db.doc(`data/users/${uid}/lists/files/${id}-${i}`),N=250000;return{
+      async upload(blob){if(blob.size>5e6)throw Error('файл больше 5 МБ');const t=await blob.text(),id='f'+Date.now().toString(36)+Math.random().toString(36).slice(2,8);let n=0;
+        for(let i=0;i<t.length;n++){let e=Math.min(t.length,i+N);if(e<t.length&&/[\uD800-\uDBFF]/.test(t[e-1]))e--;await at(id,n).set({t:t.slice(i,e)});i=e}return{id:id+'.'+n}},
+      async read(k){const[id,n]=k.split('.');const p=await Promise.all([...Array(+n).keys()].map(i=>at(id,i).get()));if(!p.every(s=>s.exists))throw Error('нет файла');return p.map(s=>s.data().t).join('')},
+      async delete(k){const[id,n]=k.split('.');for(let i=0;i<+n;i++)await at(id,i).delete()}}};
+    b.onAuthStateChanged(auth,async u=>{
+      if(!u){me=null;cloud.db=cloud.assets=cloud.base=null;$('login').hidden=$('login2').hidden=false;$('logout').hidden=true;drawDecks();return}
+      const was=ls.get('owner',null);if(was&&was!==u.uid){await wipe();ls.set('owner',u.uid);location.reload();return}
+      ls.set('owner',u.uid);me=u.email||u.displayName||'гость';$('login').hidden=$('login2').hidden=true;$('logout').hidden=false;ls.set('hello',1);$('hello').hidden=true;
+      window.claude={use:async k=>k==='db'?db:k==='assets'?files(u.uid):k==='user'?{id:async()=>u.uid}:null};
+      drawDecks();await connect();drawDecks();
+    });
+  }catch(e){console.error(e);$('login').hidden=true;fail('Вход сейчас не работает, но учить можно и без него.')}
+}
+async function signIn(){
+  fail('');if(!F)return;
+  try{await F.b.signInWithPopup(F.auth,new F.b.GoogleAuthProvider())}
+  catch(e){if(/popup-closed|cancelled/.test(e.code))return;if(!$('dlg').open)$('openFiles').click();
+    fail(e.code==='auth/popup-blocked'?'Браузер заблокировал окно входа. Разреши всплывающие окна и нажми ещё раз.':e.code==='auth/unauthorized-domain'?'Этот адрес сайта не добавлен в Firebase: Authentication, Settings, Authorized domains.':'Войти не получилось. Если ты открыл ссылку внутри Telegram или Instagram, открой её в обычном браузере.')}
+}
+async function wipe(){await tx('decks','readwrite',s=>s.clear());await tx('prog','readwrite',s=>s.clear());try{for(const k of Object.keys(localStorage))if(k.startsWith('vt-'))localStorage.removeItem(k)}catch{}}
+async function signOutAll(e){
+  const b=e.target;if(!b.dataset.y){b.disabled=true;
+    for(const d of mem.decks.values()){if(d.id==='sample')continue;await push(d);const P=RT.get(d.id)?.P||await tx('prog','readonly',s=>s.get(d.id))||{};for(const k in P)dirty.add(d.id+'|'+bucket(k))}
+    for(let n=0;n<40&&(flushing||dirty.size);n++){if(!flushing)await flush();await new Promise(r=>setTimeout(r,150))}
+    b.disabled=false;const bad=dirty.size||[...mem.decks.values()].some(d=>d.id!=='sample'&&!d.synced);
+    if(bad){b.dataset.y=1;b.textContent='Всё равно выйти';fail('Не всё сохранилось в аккаунт. Если выйти сейчас, несохранённое пропадёт с этого устройства.');return}}
+  await F.b.signOut(F.auth);await wipe();location.reload();
+}
+$('login').onclick=$('login2').onclick=signIn;$('logout').onclick=signOutAll;
+
+/* ---------- файлы: RT держит все открытые дебюты ---------- */
+const RT=new Map();
+const G0=Object.assign({order:'seq',fast:false},ls.get('glob',{}));
+const fail=t=>{$('err').textContent=t;$('err').hidden=!t};
+const keepActive=()=>ls.set('active',[...RT.keys()]);
+async function openDeck(id){
+  if(RT.has(id))return true;const d=mem.decks.get(id);if(!d)return false;
+  if(!await textOf(d)){fail('Не получилось скачать «'+d.name+'». Загрузи PGN ещё раз на этом устройстве.');return false}
+  const t=await parse(d.text,p=>{$('dropT').textContent='Читаю варианты: '+Math.round(p*100)+'%'});
+  $('dropT').textContent='Добавить файлы PGN';
+  if(!t.roots.length){fail('В «'+d.name+'» не нашлось ходов. Проверь, что это PGN.');return false}
+  const R={d,tree:t,L:[],S:new Set(),G:[],P:await tx('prog','readonly',s=>s.get(id))||mem.prog.get(id)||{},opt:Object.assign({color:guess(t),depth:0,mainOnly:false},ls.get('opt-'+id,{}))};
+  mem.prog.set(id,R.P);RT.set(id,R);build(R);keepActive();pullProg(id);return true;
+}
+function build(R){const r=lines(R.tree,R.opt);R.L=r.list;R.S=r.sans;for(const l of R.L)l.R=R;group(R);markKnown(R)}
+async function addText(text,name){
+  const id='d'+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+  const d={id,name,text,at:Date.now(),synced:false};mem.decks.set(id,d);
+  if(!await openDeck(id)){mem.decks.delete(id);return false}
+  d.name=nameFor(RT.get(id),name);ldeck=id;
+  if(RT.has('sample')){RT.delete('sample');keepActive()}
+  await saveDeck(d);navigator.storage?.persist?.().catch(()=>{});ls.set('hello',1);$('hello').hidden=true;drawDecks();push(d);return true;
+}
+async function addFiles(fs){
+  fail('');let ok=0;const bad=[],T=[];
+  for(const f of[...fs].sort((a,b)=>a.name.localeCompare(b.name,undefined,{numeric:true}))){
+    if(/\.(cb[a-z]+|ctg|2cbh|pgi)$/i.test(f.name)){bad.push(f.name);continue}
+    const b=await f.arrayBuffer();let t;
+    try{t=new TextDecoder('utf-8',{fatal:true}).decode(b)}catch{t=new TextDecoder('windows-1252').decode(b)}
+    T.push([f.name.replace(/\.pgn$/i,''),t]);
+  }
+  /* всё, что добавлено за один раз, это один дебют */
+  if(T.length&&await addText(glue(T.map(x=>x[1])),T.length>1?'':T[0][0]))ok=1;
+  if(bad.length)fail('Это внутренний формат ChessBase: '+bad.join(', ')+'. Сохрани базу как PGN, инструкция ниже.');
+  if(ok){scope=null;mode='list';refresh();if($('err').hidden)$('dlg').close()}
+}
+function drawDecks(){
+  $('decks').replaceChildren(...[...mem.decks.values()].sort((a,b)=>b.at-a.at).map(d=>{
+    const r=document.createElement('div');r.className='deck';
+    const o=document.createElement('label'),c=document.createElement('input');c.type='checkbox';c.id='dk-'+d.id;c.checked=RT.has(d.id);
+    c.onchange=async()=>{fail('');if(c.checked){if(!await openDeck(d.id))c.checked=false}else if(RT.size<2){c.checked=true;fail('Хотя бы один дебют должен быть отмечен.');return}else{RT.delete(d.id);keepActive()}
+      if(scope&&!RT.has(scope.id))scope=null;refresh();drawDecks()};
+    o.append(c,document.createTextNode(d.name));r.append(o);
+    if(d.id!=='sample'){const x=document.createElement('button');x.className='link';x.textContent='Удалить';x.onclick=async()=>{
+      if(!x.dataset.y){x.dataset.y=1;x.textContent='Точно удалить?';return}
+      mem.decks.delete(d.id);RT.delete(d.id);keepActive();tx('decks','readwrite',s=>s.delete(d.id));tx('prog','readwrite',s=>s.delete(d.id));
+      if(cloud.base&&d.synced){cloud.db.doc(cloud.base+'/'+d.id).delete().catch(()=>{});cloud.assets?.delete(d.asset).catch(()=>{})}
+      if(!RT.size)await openDeck('sample');if(scope&&!RT.has(scope.id))scope=null;drawDecks();refresh()};r.append(x)}
+    return r}));
+  const own=[...mem.decks.values()].filter(d=>d.id!=='sample');
+  const on=own.filter(d=>RT.has(d.id)),mb=$('merge');mb.hidden=on.length<2;mb.textContent='Объединить отмеченные в один дебют ('+on.length+')';
+  $('sync').textContent=me?(own.every(d=>d.synced)?'Ты вошёл как '+me+'. Файлы и прогресс сохраняются в аккаунте и видны на всех твоих устройствах.':'Ты вошёл как '+me+'. Часть файлов пока только в этом браузере: они ещё загружаются или больше 5 МБ.'):hasFb?'Войди через Google, и файлы с прогрессом будут и на телефоне, и на компьютере. Без входа всё хранится только в этом браузере.':!own.length?'Сейчас открыт пример. Добавь свои файлы, и варианты появятся сами.':'Файлы и прогресс хранятся в этом браузере. Чтобы перенести их на телефон или другой компьютер, скачай копию здесь и загрузи её там.';
+}
+
+/* ---------- список вариантов ---------- */
+const plural=(n,a,b,c)=>n%10===1&&n%100!==11?a:n%10>1&&n%10<5&&(n%100<12||n%100>14)?b:c;
+const opened=new Set();let ldeck=null;
+function el(t,c,x){const e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e}
+const PN={p:'pawn',n:'knight',b:'bishop',r:'rook',q:'queen',k:'king'};
+/* позиция узла; null, если в файле невозможный ход */
+function posOf(n){try{const c=new Chess(rootOf(n).fen);for(const x of pathOf(n))c.move(x.s);return c}catch{return null}}
+function mini(n,white){
+  const box=el('div','mini cg-wrap'),c=posOf(n);if(!c)return box;
+  const at=(e,f,r)=>{e.style.left=(white?f:7-f)*12.5+'%';e.style.top=(white?7-r:r)*12.5+'%';box.append(e)};
+  const h=c.history({verbose:true}).pop();if(h)for(const q of[h.from,h.to])at(el('u'),q.charCodeAt(0)-97,q[1]-1);
+  c.board().forEach((row,ri)=>row.forEach((p,f)=>{if(p)at(el('piece',PN[p.type]+' '+(p.color==='w'?'white':'black')),f,7-ri)}));
+  return box;
+}
+const showPos=n=>{const c=posOf(n);if(!c)return;ch=c;cur=null;path=pathOf(n);shapes=[];const R=RT.get(ldeck);cg.set({orientation:R.opt.color==='w'?'white':'black'});board(false)};
+const rowName=(n,base)=>{const t=title(n,base);if(t!=='главная линия')return t;for(const x of pathOf(n))if(x.d>base.d&&live(x.p).length>1)return '...'+one(x);return 'Главная линия'};
+const doneOf=ls=>ls.reduce((a,l)=>a+learned(l),0);
+const times=n=>n+' '+plural(n,'вариант','варианта','вариантов');
+function count(ls){const n=doneOf(ls),c=el('span','cnt'+(n===ls.length?' all':''));c.append(el('strong','',n+' / '+ls.length),'выучено');return c}
+function drawList(){
+  if(!RT.has(ldeck))ldeck=[...RT.keys()].pop();
+  const R=RT.get(ldeck),box=$('list'),out=[];
+  if(RT.size>1){const t=el('div');t.id='dtabs';for(const X of RT.values()){const b=el('button','',X.d.name);b.setAttribute('aria-pressed',X===R);b.onclick=()=>{ldeck=X.d.id;drawList()};t.append(b)}out.push(t)}
+  const h=el('div','dh');if(RT.size<2)h.append(el('h3','',R.d.name));out.push(h);$('name').textContent=R.d.name;
+  if(!R.L.length){h.append(el('p','','Для этого цвета в файле нет моих ходов. Поменяй цвет в настройках.'));box.replaceChildren(...out);return}
+  if(R.stem.p)h.append(el('p','stem',seg(R.stem,null)));
+  h.append(el('p','',(R.opt.color==='w'?'За белых':'За чёрных')+', '+times(R.L.length)+', выучено '+doneOf(R.L)));
+  if(R.d.id!=='sample'){const rn=el('button','link','Переименовать дебют');rn.onclick=()=>{const w=el('div','gact'),i=el('input'),ok=el('button','','Сохранить');i.id='rendeck';i.value=R.d.name;i.setAttribute('aria-label','Название дебюта');
+    const sv=()=>{const v=i.value.trim();if(v){R.d.name=v;saveDeck(R.d);if(cloud.base&&R.d.synced)cloud.db.doc(cloud.base+'/'+R.d.id).update({name:v}).catch(e=>console.warn(e))}settings();drawDecks();drawList()};
+    ok.onclick=sv;i.onkeydown=e=>{if(e.key==='Enter')sv()};w.append(i,ok);rn.replaceWith(w);i.focus();i.select()};h.append(rn)}
+  showPos(R.stem);
+  let prev=null;const auto=!!R.G[0].node;
+  R.sec.forEach((s,si)=>{
+    const head=!auto||!s.n.p?null:s.main?'Главная линия':numOf(s.n)[0]+'-й ход '+(numOf(s.n)[1]?'белых':'чёрных');
+    if(head&&head!==prev)out.push(el('div','mv',head));prev=head;
+    const id=ldeck+'|'+si,d=el('details','sec'),su=el('summary'),tx=el('div');
+    tx.append(el('b',s.t.length>14?'long':'',s.t));if(s.s)tx.append(el('small','',s.s));else if(s.gs.length>1)tx.append(el('small','',s.gs.length+' '+plural(s.gs.length,'глава','главы','глав')));
+    su.append(si<80?mini(s.n,R.opt.color==='w'):el('span'),tx,count(s.ls));d.append(su);
+    const fill=()=>{if(d.childElementCount>1)return;const w=el('div','in');d.append(w);
+      if(s.gs.length===1){groupBody(R,s.gs[0],w,s);return}
+      const a=el('div','gact');a.append(learnBtn(()=>({id:R.d.id,sec:si}),s.ls));w.append(a);
+      for(const g of s.gs){const gd=el('details','grp'),gs=el('summary'),gid=R.d.id+g.id;gs.append(el('span','',g.sub),el('span','cnt',doneOf(g.ls)+' / '+g.ls.length));gd.append(gs);
+        const f=()=>{if(gd.childElementCount<2){const x=el('div');gd.append(x);groupBody(R,g,x,s)}};
+        gd.ontoggle=()=>{if(gd.open){opened.add(gid);f();if(g.node)showPos(g.node);else showPos(lca(g.ls))}else opened.delete(gid)};if(opened.has(gid)){gd.open=true;f()}w.append(gd)}};
+    d.ontoggle=e=>{if(e.target!==d)return;if(d.open){opened.add(id);fill();showPos(s.n)}else opened.delete(id)};if(opened.has(id)){d.open=true;fill()}
+    out.push(d)});
+  box.replaceChildren(...out);
+}
+function learnBtn(sc,ls){const b=el('button','main',ls.length===1?'Учить этот вариант':'Учить '+times(ls.length));b.onclick=()=>{scope=sc();mode='learn';refresh()};return b}
+function groupBody(R,g,w,s){
+  const act=el('div','gact'),rn=el('button','link','Переименовать');
+  rn.onclick=()=>{const i=el('input');i.value=R.d.names?.[g.id]||g.t;i.id='rename';i.setAttribute('aria-label','Название');const ok=el('button','','Сохранить');
+    const sv=()=>{const nm={...(R.d.names||{})},v=i.value.trim();if(v&&v!==g.t)nm[g.id]=v;else if(!v)delete nm[g.id];R.d.names=nm;saveDeck(R.d);if(cloud.base&&R.d.synced)cloud.db.doc(cloud.base+'/'+R.d.id).update({names:nm}).catch(e=>console.warn(e));group(R);drawList()};
+    ok.onclick=sv;i.onkeydown=e=>{if(e.key==='Enter')sv()};act.replaceChildren(i,ok);i.focus();i.select()};
+  act.append(learnBtn(()=>({id:R.d.id,g:g.id}),g.ls),rn);w.append(act);
+  const base=g.node||lca(g.ls);let k=0;
+  const more=()=>{const f=document.createDocumentFragment();for(const l of g.ls.slice(k,k+100)){const b=el('button','ln'),dot=el('i',due(l)?'d':learned(l)?'y':'');dot.title=due(l)?'пора повторить':learned(l)?'выучен':'новый';
+      const mv=Math.ceil(l.n.d/2);b.append(dot,el('span','',rowName(l.n,base)),el('small','',mv+' '+plural(mv,'ход','хода','ходов')));b.onclick=()=>view(l);f.append(b)}
+    k+=100;if(k<g.ls.length){const m=el('button','link','Показать ещё '+(g.ls.length-k));m.onclick=()=>{m.remove();more()};f.append(m)}w.append(f)};more();
+}
+/* просмотр варианта */
+let V=null;
+function view(l){if(!setLine(l))return;V=l;mode='view';run++;state='view';shapes=[];layout();
+  $('q').textContent=l.g.t;$('q').style.fontSize='19px';const tail=l.g.node?title(l.n,l.g.node):'';say(l.g.ls.length>1&&tail?tail:'');note('');$('opts').replaceChildren();
+  btn('Учить этот вариант',()=>{const x=V;mode='learn';scope=null;refresh({key:x.key,stage:1,force:1})});
+  $('full').replaceChildren(...path.flatMap((n,j)=>{const[no,w]=numOf(n),b=el('button','',(w?no+'. ':j===0?no+'... ':'')+n.s+(n.x||''));b.onclick=()=>goTo(j+1);return n.m?[b,el('small','',n.m+' ')]:[b]}));
+  goTo(path.length)}
+function goTo(k){i=Math.max(0,Math.min(path.length,k));ch=new Chess(rootOf(path[0]).fen);for(let j=0;j<i;j++)ch.move(path[j].s);board(false);
+  [...$('full').querySelectorAll('button')].forEach((b,j)=>{b.className=j===i-1?'on':'';if(j===i-1){const f=$('full');f.scrollTop=b.offsetTop-f.offsetTop-80}})}
+
+/* ---------- тренировка ---------- */
+let Chess,cg,ch,mode='learn',scope=null,cur=null,path=[],stage=1,i=0,state='idle',run=0,shapes=[],expect=null,lastDeck=null;
+const learned=l=>l.R.P[l.key]?.[0]>0, due=l=>l.R.P[l.key]&&l.R.P[l.key][1]<=today();
+function markKnown(R){const st=R.tree.roots.slice();while(st.length){const n=st.pop();n.k=false;for(const x of n.c)st.push(x)}for(const l of R.L)if(learned(l)){let n=l.n;while(n&&!n.k){n.k=true;n=n.p}}}
+const group0=()=>{const R=scope&&RT.get(scope.id);if(!R)return null;if(scope.sec!=null){const s=R.sec[scope.sec];return s&&{t:(s.n.p&&R.G[0].node?seg(s.n,null):s.t),ls:s.ls}}return R.G.find(g=>g.id===scope.g)};
+function all(){const g=group0();if(g)return g.ls;const o=[];for(const R of RT.values())for(const l of R.L)if(!l.bad)o.push(l);return o}
+function stats(){
+  let a=0,d=0;const A=all();for(const l of A){if(learned(l))a++;if(due(l))d++}
+  $('stat').textContent=`Выучено ${a} из ${A.length}`;$('fill').style.width=(A.length?a/A.length*100:0)+'%';
+  $('tRev').textContent=d?`Повторять (${d})`:'Повторять';
+  $('tLearn').setAttribute('aria-pressed',mode==='learn');$('tRev').setAttribute('aria-pressed',mode==='rev');$('tList').setAttribute('aria-pressed',mode==='list'||mode==='view');
+}
+function layout(){
+  document.body.classList.toggle('list-on',mode==='list');$('list').hidden=mode!=='list';if(mode!=='list')cg?.redrawAll();$('train').hidden=mode==='list';$('view').hidden=mode!=='view';
+  const g=group0();$('scope').hidden=!g||mode==='list'||mode==='view';if(g)$('scope').firstElementChild.textContent='Только: '+g.t;
+  if(mode==='view'){$('steps').hidden=true;for(const b of['dunno','again','skip'])$(b).hidden=true}else $('q').style.fontSize='';
+  stats();
+}
+function settings(){
+  const s=$('sdeck'),keep=s.value;s.replaceChildren(...[...RT.values()].map(R=>{const o=el('option','',R.d.name);o.value=R.d.id;return o}));
+  s.value=RT.has(keep)?keep:[...RT.keys()][0];const o=RT.get(s.value)?.opt;if(!o)return;
+  $('color').value=o.color;$('depth').value=o.depth;$('mainOnly').checked=o.mainOnly;$('order').value=G0.order;$('fast').checked=G0.fast;
+}
+function refresh(want){settings();
+  if(mode==='view')mode='list';
+  if(mode==='list'){run++;state='idle';layout();drawList();return}
+  pick(want)}
+/* готовит path; false, если в варианте нет ни одного возможного моего хода */
+function setLine(l){
+  path=pathOf(l.n);let c,ok=0;try{c=new Chess(rootOf(l.n).fen);for(const n of path){if(!c.move(n.s))break;ok++}}catch{}
+  cur=l;path=path.slice(0,ok);while(path.length&&!isMine(path[path.length-1]))path.pop();
+  if(!path.length){l.bad=true;return false}return true;
+}
+let skipped=new Set();
+function pick(want){
+  run++;layout();const pool=all().filter(l=>!l.bad&&(mode==='rev'?due(l):!l.R.P[l.key]));
+  let l=want&&mode==='learn'&&(want.force?all():pool).find(x=>x.key===want.key);
+  if(!l){let p=pool.filter(x=>!skipped.has(x.key));if(!p.length){skipped.clear();p=pool}
+    if(G0.order==='rnd')l=p[Math.random()*p.length|0];
+    else{const ids=[...RT.keys()],at=ids.indexOf(lastDeck);for(let k=1;k<=ids.length&&!l;k++)l=p.find(x=>x.R.d.id===ids[(at+k)%ids.length])}}
+  if(!l){cur=null;path=[];shapes=[];ch=new Chess([...RT.values()][0].tree.roots[0].fen);board(false);state='empty';$('steps').hidden=true;$('opts').replaceChildren();say('');note('');
+    for(const b of['dunno','again','skip'])$(b).hidden=true;
+    $('q').textContent=mode==='rev'?'На сегодня повторять нечего':all().length?'Все варианты выучены':'Для этого цвета в файле нет моих ходов';
+    btn(scope?'Учить всё':mode==='rev'?'Учить новые':'Смотреть варианты',()=>{if(scope)scope=null;else mode=mode==='rev'?'learn':'list';refresh()});return}
+  if(!setLine(l))return pick();
+  lastDeck=l.R.d.id;$('name').textContent=l.R.d.name;
+  stage=mode==='rev'?2:(want&&want.key===l.key&&want.stage)||1;start();
+}
+const isMine=n=>byWhite(n,rootOf(n).w)===(cur.R.opt.color==='w');
+function start(){
+  run++;i=0;shapes=[];ch=new Chess(rootOf(path[0]).fen);if(mode==='learn')ls.set('cur',{key:cur.key,stage});
+  $('steps').hidden=false;$('s1').hidden=mode==='rev';$('s2').textContent=mode==='rev'?'Повторение без подсказок':'Без подсказок';
+  $('s1').className=stage===1?'on':'done';$('s2').className=stage===2?'on':'';
+  for(const b of['dunno','again','skip'])$(b).hidden=false;btn(null);say('');note('');$('opts').replaceChildren();
+  $('q').textContent=cur.g.t.length<40?cur.g.t:'Партия начинается';state='wait';board(false);
+  if(G0.fast&&mode==='learn'){let last=-1;for(let j=0;j<path.length-1&&path[j].k;j++)last=j;
+    if(last>=0){while(i<=last)ch.move(path[i++].s);board(false,true)}}
+  step(450);
+}
+function step(ms){
+  const r=run;state='wait';
+  if(i>=path.length)return setTimeout(()=>r===run&&finish(),ms);
+  if(isMine(path[i]))return ask();
+  setTimeout(()=>{if(r!==run)return;const m=ch.move(path[i++].s);board(false,m);ask()},ms);
+}
+const num=()=>{const f=ch.fen().split(' ');return f[5]+(f[1]==='w'?'. ':'... ')};
+function ask(){
+  if(i>=path.length)return finish();
+  const legal=ch.moves({verbose:true});expect=null;
+  const probe=new Chess(ch.fen());expect=probe.move(path[i].s);
+  const h=ch.history(),last=h[h.length-1];
+  $('q').textContent=last?`Соперник сыграл ${last}. Твой ход?`:'Твой первый ход?';
+  state='ask';shapes=[];board(true);$('dunno').hidden=false;$('opts').replaceChildren();
+  if(stage===2){say('Сделай ход на доске.');return}
+  say('');
+  const book=new Set(path[i].p.c.map(n=>n.s)),strip=s=>s.replace(/[+#]/g,'');
+  const w=legal.filter(m=>m.san!==expect.san).map(m=>({m,w:(book.has(strip(m.san))?-20:0)+Math.random()*2.5+(m.piece===expect.piece?1.2:0)+(cur.R.S.has(strip(m.san))?1.6:0)+(!!m.captured===!!expect.captured?.6:0)+(m.to===expect.to?1.2:0)-(m.piece==='k'&&expect.piece!=='k'&&!m.san.startsWith('O')?1.5:0)})).sort((a,b)=>b.w-a.w).slice(0,3).map(x=>x.m);
+  const four=[expect,...w].sort(()=>Math.random()-.5);
+  $('opts').replaceChildren(...four.map(m=>{const b=document.createElement('button');b.textContent=m.san;b.dataset.san=m.san;
+    b.onclick=()=>answer(m);b.onmouseenter=()=>{if(state==='ask')cg.setAutoShapes([{orig:m.from,dest:m.to,brush:'yellow'}])};b.onmouseleave=()=>{if(state==='ask')cg.setAutoShapes([])};return b}));
+}
+function answer(m){
+  if(state!=='ask')return;
+  const good=m&&m.from===expect.from&&m.to===expect.to&&(!m.promotion||m.promotion===expect.promotion||m.board);
+  if(good){state='wait';cg.setAutoShapes([]);for(const b of $('opts').children)if(b.dataset.san===expect.san)b.className='right';
+    const n=path[i++];ch.move(expect.san);board(false,expect);note(n.m);say('Верно','ok');step(stage===1?800:500);return}
+  if(m&&path[i].p.c.some(n=>n.s===m.san.replace(/[+#]/g,''))){board(true);say(`${m.san} тоже есть в твоём файле, но сейчас учим другой вариант. Попробуй ещё раз.`);return}
+  state='fail';run++;
+  for(const b of $('opts').children){if(b.dataset.san===expect.san)b.className='right';else if(m&&b.dataset.san===m.san)b.className='wrong'}
+  shapes=[{orig:expect.from,dest:expect.to,brush:'green'}];if(m)shapes.push({orig:m.from,dest:m.to,brush:'red'});
+  board(false);$('q').textContent=`Правильный ход: ${num()}${expect.san}`;
+  say(m?`${m.san} здесь ошибка. Запомни ход, партия начнётся сначала.`:'Запомни ход, партия начнётся сначала.','bad');note(path[i].m);$('dunno').hidden=$('again').hidden=true;
+  const P=cur.R.P,old=P[cur.key];if(mode==='rev'&&old&&old[0]>1){P[cur.key]=[1,old[1],old[2]+1,Date.now()];saveProg(cur.R,cur.key)}
+  btn('Начать партию сначала',start);
+}
+function finish(){
+  state='done';$('opts').replaceChildren();$('dunno').hidden=$('again').hidden=true;
+  if(stage===1){$('q').textContent='Тест пройден';say('Теперь та же партия без подсказок.','ok');btn('Играть без подсказок',()=>{stage=2;start()});return}
+  const P=cur.R.P,o=P[cur.key],lv=mode==='rev'&&o?Math.min(o[0]+1,STEP.length):1,dd=STEP[lv-1];
+  P[cur.key]=[lv,today()+dd,o?.[2]||0,Date.now()];saveProg(cur.R,cur.key);let n=cur.n;while(n&&!n.k){n.k=true;n=n.p}
+  $('s2').className='done';stats();$('q').textContent=mode==='rev'?'Вариант повторён':'Вариант выучен';note(cur.g.t+(cur.g.node&&cur.g.ls.length>1?'\n'+title(cur.n,cur.g.node):''));
+  say(dd===1?'Повторим завтра.':`Следующее повторение через ${dd} дн.`,'ok');btn('Следующий вариант',()=>pick());
+}
+function btn(t,f){const b=$('next');b.hidden=!t;if(t){b.textContent=t;b.onclick=f;b.focus({preventScroll:true})}}
+function say(t,c=''){$('msg').textContent=t;$('msg').className=c;$('msg').hidden=!t}
+function note(t){$('note').textContent=t||'';$('note').hidden=!t}
+function board(can,last){
+  const turn=ch.turn()==='w'?'white':'black',dests=new Map();
+  if(can)for(const m of ch.moves({verbose:true}))dests.set(m.from,[...(dests.get(m.from)||[]),m.to]);
+  const h=ch.history({verbose:true}),lm=h[h.length-1];
+  cg.set({fen:ch.fen(),orientation:(cur?.R||(mode==='list'&&RT.get(ldeck))||[...RT.values()][0]).opt.color==='w'?'white':'black',turnColor:turn,check:ch.inCheck()?turn:false,lastMove:lm?[lm.from,lm.to]:undefined,movable:{free:false,color:can?turn:undefined,dests}});
+  cg.setAutoShapes(shapes);
+  let no=+(path[0]?rootOf(path[0]).fen:START).split(' ')[5]||1,s='';h.forEach((m,j)=>{s+=(m.color==='w'?no+'.':j===0?no+'...':'')+m.san+' ';if(m.color==='b')no++});$('moves').textContent=s;
+}
+function userMove(from,to){
+  const m=ch.moves({verbose:true}).filter(x=>x.from===from&&x.to===to);if(!m.length)return;
+  const p=m.find(x=>x.promotion===expect.promotion)||m[0];answer({from,to,san:p.san,promotion:p.promotion,board:1});
+}
+
+/* ---------- запуск ---------- */
+$('openFiles').onclick=()=>{fail('');drawDecks();$('dlg').showModal()};$('close').onclick=()=>$('dlg').close();
+if(!ls.get('hello',0))$('hello').hidden=false;$('helloOk').onclick=()=>{ls.set('hello',1);$('hello').hidden=true};
+$('save').onclick=async()=>{
+  const decks=[];for(const d of mem.decks.values())if(d.id!=='sample'&&d.text!=null)decks.push({id:d.id,name:d.name,text:d.text,names:d.names||{},at:d.at,src:d.src,opt:ls.get('opt-'+d.id,null),prog:RT.get(d.id)?.P||await tx('prog','readonly',s=>s.get(d.id))||{}});
+  if(!decks.length)return fail('Сохранять пока нечего: добавь сначала свой PGN.');
+  const u=URL.createObjectURL(new Blob([JSON.stringify({app:'variant-trainer',v:1,decks})],{type:'application/json'})),a=el('a');a.href=u;a.download='trenazher-kopiya.json';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),5000)};
+$('load').onclick=()=>$('copy').click();
+$('copy').onchange=async e=>{const f=e.target.files[0];e.target.value='';fail('');let j;try{j=JSON.parse(await f.text());if(j.app!=='variant-trainer'||!Array.isArray(j.decks))throw 0}catch{return fail('Это не копия тренажёра.')}
+  for(const x of j.decks){if(typeof x.id!=='string'||typeof x.text!=='string')continue;
+    const P=merge(RT.get(x.id)?.P||await tx('prog','readonly',s=>s.get(x.id))||{},x.prog||{});RT.delete(x.id);if(x.opt)ls.set('opt-'+x.id,x.opt);
+    await saveDeck({id:x.id,name:String(x.name),text:x.text,names:x.names||{},at:+x.at||Date.now(),src:x.src,synced:false});mem.prog.set(x.id,P);await tx('prog','readwrite',s=>s.put(P,x.id));await openDeck(x.id)}
+  if(RT.size>1)RT.delete('sample');keepActive();scope=null;mode='list';drawDecks();refresh();$('dlg').close()};
+$('merge').onclick=async e=>{const b=e.target;b.disabled=true;const ds=[...mem.decks.values()].filter(d=>d.id!=='sample'&&RT.has(d.id)).sort((a,b)=>a.at-b.at);if(await mergeDecks(ds)){scope=null;mode='list';drawDecks();refresh();$('dlg').close()}b.disabled=false};
+$('file').onchange=async e=>{const f=[...e.target.files];e.target.value='';await addFiles(f)};
+$('paste').onclick=async()=>{const t=$('pgn').value.trim();if(!t)return fail('Вставь сначала текст PGN.');fail('');const n=t.match(/\[(?:White|Event) "([^"?]+)"/)?.[1]||'Вставленный PGN';if(await addText(t,n)){$('pgn').value='';scope=null;mode='list';refresh();$('dlg').close()}};
+addEventListener('dragover',e=>{e.preventDefault();$('drop').classList.add('over')});addEventListener('dragleave',()=>$('drop').classList.remove('over'));
+addEventListener('drop',e=>{e.preventDefault();$('drop').classList.remove('over');const f=[...e.dataTransfer.files];if(f.length){if(!$('dlg').open)$('openFiles').click();addFiles(f)}});
+$('dunno').onclick=()=>answer(null);$('again').onclick=()=>cur&&start();$('skip').onclick=()=>{if(cur){skipped.add(cur.key);pick()}};
+$('tLearn').onclick=()=>{mode='learn';refresh(ls.get('cur',null))};$('tRev').onclick=()=>{mode='rev';refresh()};$('tList').onclick=()=>{mode='list';refresh()};
+$('unscope').onclick=()=>{scope=null;refresh(ls.get('cur',null))};
+$('v0').onclick=()=>goTo(0);$('v1').onclick=()=>goTo(i-1);$('v2').onclick=()=>goTo(i+1);$('v3').onclick=()=>goTo(path.length);
+$('sdeck').onchange=settings;
+const setOpt=(k,v)=>{const R=RT.get($('sdeck').value);R.opt[k]=v;ls.set('opt-'+R.d.id,R.opt);build(R);scope=null;refresh()};
+$('color').onchange=e=>setOpt('color',e.target.value);$('depth').onchange=e=>setOpt('depth',+e.target.value);$('mainOnly').onchange=e=>setOpt('mainOnly',e.target.checked);
+$('order').onchange=e=>{G0.order=e.target.value;ls.set('glob',G0)};$('fast').onchange=e=>{G0.fast=e.target.checked;ls.set('glob',G0)};
+$('reset').onclick=e=>{const b=e.target;if(!b.dataset.y){b.dataset.y=1;b.textContent='Точно сбросить? Нажми ещё раз';return}delete b.dataset.y;b.textContent='Сбросить прогресс этого дебюта';
+  const R=RT.get($('sdeck').value),id=R.d.id;R.P={};mem.prog.set(id,R.P);tx('prog','readwrite',s=>s.put(R.P,id));for(const x of[...dirty])if(x.startsWith(id+'|'))dirty.delete(x);
+  if(cloud.base)for(let b=0;b<16;b++)cloud.db.doc(`${cloud.base}/lists/prog/${id}-${b}`).delete().catch(()=>{});markKnown(R);refresh()};
+addEventListener('keydown',e=>{if($('dlg').open||/SELECT|TEXTAREA|INPUT/.test(e.target.tagName))return;
+  if(state==='view'&&/^Arrow(Left|Right)$/.test(e.key)){e.preventDefault();goTo(i+(e.key==='ArrowRight'?1:-1));return}
+  const b=$('opts').children[+e.key-1];if(b&&state==='ask')b.click()});
+document.addEventListener('visibilitychange',()=>{if(document.hidden)flush();else if(cloud.base&&Date.now()-lastSync>15000)connect()});
+try{
+  const[a,b]=await Promise.all([import('https://cdn.jsdelivr.net/npm/chess.js@1.4.0/dist/esm/chess.js'),import('https://cdn.jsdelivr.net/npm/chessground@9.2.1/dist/chessground.min.js')]);
+  Chess=a.Chess;
+  cg=b.Chessground($('board'),{coordinates:true,animation:{enabled:!matchMedia('(prefers-reduced-motion:reduce)').matches,duration:220},premovable:{enabled:false},drawable:{enabled:false,visible:true},highlight:{lastMove:true,check:true},movable:{free:false,showDests:true,events:{after:userMove}}});
+  idb=await openDb();for(const d of await tx('decks','readonly',s=>s.getAll())||[])mem.decks.set(d.id,d);
+  mem.decks.set('sample',{id:'sample',name:'Пример: 1.e4 e5 за белых',text:SAMPLE,at:0,synced:true});
+  const want=ls.get('active',null)||[ls.get('deck','sample')];
+  for(const id of want)await openDeck(id);
+  await autoMerge();if(!RT.size)await openDeck('sample');
+  drawDecks();refresh(ls.get('cur',null));startAuth();
+}catch(e){console.error(e);$('q').textContent='Доска не загрузилась. Проверь интернет и обнови страницу.'}
+</script>
+</body>
+</html>
